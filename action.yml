@@ -1,5 +1,5 @@
 name: "SunsetShield — AI Sunset, HTTP-400 Param-Drift & AWS Tax Gate"
-description: "Zero-dependency CI gate catching retiring AI models (tts-1, gpt-4o, claude-opus-4-5), HTTP-400 param traps, n8n JSONs & AWS Cloud-Tax."
+description: "Zero-dep CI gate for retiring AI models (tts-1, gpt-4o), HTTP-400 param traps, n8n JSONs & AWS Extended Support tax."
 author: "Liebreich Software"
 branding:
   icon: "shield"
