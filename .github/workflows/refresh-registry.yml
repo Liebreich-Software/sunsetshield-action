@@ -1,0 +1,58 @@
+name: Refresh registry snapshot
+
+# Keeps sunsetshield/registry_snapshot.json inside the 14-day
+# StaleRegistryError window (registry.py validate_snapshot max_age_days=14).
+# Runs the package's own zero-dependency `sync` subcommand, validates the
+# refreshed snapshot (schema + SHA-256) before committing, and pushes only
+# when the snapshot actually changed. contents: write is the only grant.
+
+permissions:
+  contents: write
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refresh registry snapshot from live sources
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python3 -m sunsetshield sync --out sunsetshield/registry_snapshot.json
+      - name: Validate refreshed snapshot schema and integrity
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python3 - <<'PY'
+          import pathlib
+          from sunsetshield.registry import load_snapshot, validate_snapshot
+          path = pathlib.Path("sunsetshield/registry_snapshot.json")
+          snapshot = load_snapshot(path)
+          validate_snapshot(snapshot)
+          print(
+              f"snapshot OK: generated_at_utc={snapshot['generated_at_utc']} "
+              f"deprecations={len(snapshot['deprecations'])} "
+              f"pricing_catalog={len(snapshot['pricing_catalog'])} "
+              f"sha256={snapshot['sha256'][:16]}"
+          )
+          PY
+      - name: Commit and push refreshed snapshot
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sunsetshield/registry_snapshot.json
+          if git diff --cached --quiet; then
+            echo "Registry snapshot unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(registry): refresh sunset registry snapshot"
+          git push
