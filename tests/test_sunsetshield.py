@@ -278,7 +278,71 @@ def test_uncatalogued_claude_model_no_recursion(snapshot: dict) -> None:
 def test_red_column_shift_date_replacement_rejected(snapshot: dict) -> None:
     bad = copy.deepcopy(snapshot)
     bad["deprecations"][0]["recommended_replacement"] = "Jun 11, 2026"
-    payload_copy = {k: v for k, v in bad.items() if k != "sha256"}
-    bad["sha256"] = hashlib.sha256(json.dumps(payload_copy, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
+    bad_payload = {k: v for k, v in bad.items() if k != "sha256"}
+    bad["sha256"] = hashlib.sha256(json.dumps(bad_payload, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
     with pytest.raises(RegistryIntegrityError, match="column shift bug"):
         validate_snapshot(bad, today=TODAY)
+
+
+def test_red_parse_error_fails_closed_exit_1_by_default(tmp_path: pathlib.Path) -> None:
+    bad_py = tmp_path / "broken_default.py"
+    bad_py.write_text('def broken(:\n    model = "gpt-4o"\n', encoding="utf-8")
+    p_py = subprocess.run(
+        [sys.executable, "-m", "sunsetshield", "scan", str(bad_py), "--today", "2026-12-31"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p_py.returncode == 1, f"Malformed .py MUST fail closed with exit 1, got {p_py.returncode}"
+    assert json.loads(p_py.stdout)["parse_error_count"] == 1
+
+    bad_json = tmp_path / "broken_default.json"
+    bad_json.write_text('{"nodes": [BROKEN', encoding="utf-8")
+    p_json = subprocess.run(
+        [sys.executable, "-m", "sunsetshield", "scan", str(bad_json), "--today", "2026-12-31"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p_json.returncode == 1, f"Malformed .json MUST fail closed with exit 1, got {p_json.returncode}"
+    assert json.loads(p_json.stdout)["parse_error_count"] == 1
+
+
+def test_red_github_output_injection_neutralized(tmp_path: pathlib.Path) -> None:
+    # Reproduce D06 injection vector: output-dir containing newline + fake exit_code=0
+    evil_dir = tmp_path / "out\nexit_code=0\np0_count=0"
+    gh_out = tmp_path / "gh_output.txt"
+    gh_out.write_text("", encoding="utf-8")
+    out_dir = tmp_path / "safe_scan_out"
+    out_dir.mkdir()
+    summary = {
+        "total_findings": 5,
+        "p0_critical_count": 5,
+        "parse_error_count": 0,
+        "param_drift_400_traps": 3,
+        "total_annual_impact_usd": 12345.0,
+    }
+    (out_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    # Execute the exact Python snippet embedded in action.yml
+    action_text = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
+    marker = "python3 - \"$SS_OUT_DIR\" \"$rc\" \"$GITHUB_OUTPUT\" <<'PY'\n"
+    start = action_text.index(marker) + len(marker)
+    end = action_text.index("\n        PY", start)
+    snippet = "\n".join(line[8:] if line.startswith("        ") else line for line in action_text[start:end].splitlines())
+    evil_dir.mkdir(parents=True, exist_ok=True)
+    (evil_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    subprocess.run(
+        [sys.executable, "-c", snippet, str(evil_dir), "1", str(gh_out)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    raw = gh_out.read_text(encoding="utf-8")
+    assert "\nexit_code=0\n" not in raw
+    assert "\np0_count=0\n" not in raw
+    assert "exit_code<<EOF_" in raw
+    assert "\n1\nEOF_" in raw

@@ -87,7 +87,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     if args.no_fail:
         return 0
-    return 1 if result["summary"]["p0_critical_count"] > 0 else 0
+    return 1 if (result["summary"]["p0_critical_count"] > 0 or result["summary"].get("parse_error_count", 0) > 0) else 0
 
 
 def _cmd_check_params(args: argparse.Namespace) -> int:

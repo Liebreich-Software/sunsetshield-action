@@ -120,32 +120,48 @@ runs:
         fi
 
         if [[ "$rc" -eq 2 ]]; then
-          echo "exit_code=2" >> "$GITHUB_OUTPUT"
+          python3 - "$GITHUB_OUTPUT" <<'PY'
+        import pathlib, secrets, sys
+        gh_out = pathlib.Path(sys.argv[1])
+        delim = f"EOF_{secrets.token_hex(16)}"
+        with gh_out.open("a", encoding="utf-8") as fh:
+            fh.write(f"exit_code<<{delim}\n2\n{delim}\n")
+        PY
           echo "::error::SunsetShield failed due to invalid input, stale registry, or integrity error."
           exit 2
         fi
 
         python3 - "$SS_OUT_DIR" "$rc" "$GITHUB_OUTPUT" <<'PY'
-        import json, pathlib, sys
+        import json, pathlib, secrets, sys
         out_dir, rc, gh_out = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
         summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
-        lines = [
-            f"total_findings={summary['total_findings']}",
-            f"p0_count={summary['p0_critical_count']}",
-            f"param_traps={summary['param_drift_400_traps']}",
-            f"annual_impact_usd={summary['total_annual_impact_usd']}",
-            f"exit_code={rc}",
-            f"report_json={out_dir / 'report.json'}",
-            f"report_html={out_dir / 'report.html'}",
-            f"sarif_file={out_dir / 'report.sarif'}",
-            f"patch_file={out_dir / 'migration.patch'}",
-            f"litellm_file={out_dir / 'litellm_shield.yaml'}",
-        ]
+        def _clean(val):
+            return str(val).replace("\r", " ").replace("\n", " ")
+        items = {
+            "total_findings": summary["total_findings"],
+            "p0_count": summary["p0_critical_count"],
+            "parse_errors": summary.get("parse_error_count", 0),
+            "param_traps": summary["param_drift_400_traps"],
+            "annual_impact_usd": summary["total_annual_impact_usd"],
+            "exit_code": rc,
+            "report_json": out_dir / "report.json",
+            "report_html": out_dir / "report.html",
+            "sarif_file": out_dir / "report.sarif",
+            "patch_file": out_dir / "migration.patch",
+            "litellm_file": out_dir / "litellm_shield.yaml",
+        }
+        chunks = []
+        for k, v in items.items():
+            s = _clean(v)
+            delim = f"EOF_{secrets.token_hex(16)}"
+            while delim in s:
+                delim = f"EOF_{secrets.token_hex(16)}"
+            chunks.append(f"{k}<<{delim}\n{s}\n{delim}\n")
         with gh_out.open("a", encoding="utf-8") as fh:
-            fh.write("\n".join(lines) + "\n")
+            fh.write("".join(chunks))
         PY
 
         if [[ "$SS_FAIL_ON_P0" == "true" && "$rc" -ne 0 ]]; then
-          echo "::error::SunsetShield detected P0/Expired AI model sunsets or dead endpoints."
+          echo "::error::SunsetShield detected P0/Expired AI model sunsets, dead endpoints, or parse errors."
           exit 1
         fi

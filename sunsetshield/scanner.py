@@ -876,6 +876,7 @@ def scan_path(
     total_est_llm_savings = round(sum(unique_model_savings.values()), 2)
     total_est_aws_tax = round(sum(unique_aws_tax.values()), 2)
     p0_count = sum(1 for f in all_findings if f["severity"] in {"P0_CRITICAL", "P0_ARCH_BREAK", "EXPIRED_404"})
+    parse_error_count = sum(1 for f in all_findings if f["severity"] == "PARSE_ERROR")
     param_trap_count = sum(1 for f in all_findings if f.get("dropped_params_in_call"))
     ft_count = sum(1 for f in all_findings if f["kind"] == "finetuned_model_unswappable")
 
@@ -885,6 +886,7 @@ def scan_path(
         "files_scanned": files_scanned,
         "total_findings": len(all_findings),
         "p0_critical_count": p0_count,
+        "parse_error_count": parse_error_count,
         "param_drift_400_traps": param_trap_count,
         "finetuned_unswappable": ft_count,
         "est_annual_llm_savings_usd": total_est_llm_savings,
@@ -966,7 +968,14 @@ def render_sarif_report(result: dict[str, Any]) -> dict[str, Any]:
 def render_markdown_summary(result: dict[str, Any]) -> str:
     """Render concise GitHub Actions Step Summary markdown table."""
     s = result["summary"]
-    status_line = "FAIL (P0/Expired hits found)" if s["p0_critical_count"] > 0 else "PASS (0 P0/Expired hits)"
+    if s["p0_critical_count"] > 0 and s.get("parse_error_count", 0) > 0:
+        status_line = "FAIL (P0/Expired hits and parse errors found)"
+    elif s["p0_critical_count"] > 0:
+        status_line = "FAIL (P0/Expired hits found)"
+    elif s.get("parse_error_count", 0) > 0:
+        status_line = "FAIL (Parse errors found)"
+    else:
+        status_line = "PASS (0 P0/Expired hits)"
     lines = [
         f"## SunsetShield Scan — {status_line}",
         "",
@@ -994,9 +1003,11 @@ def render_markdown_summary(result: dict[str, Any]) -> str:
                 notes.append(f"AWS +${f['annual_cloud_tax_usd']:,.0f}/yr")
             if f.get("issue"):
                 notes.append("Arch break")
-            repl = str(f["recommended_replacement"]).replace("|", "/")[:48]
+            safe_file = re.sub(r"[\r\n|`<>]", "_", str(f["file"]))
+            safe_mid = re.sub(r"[\r\n|`<>]", "_", str(f["model_id"]))
+            repl = re.sub(r"[\r\n|`<>]", "_", str(f["recommended_replacement"]).replace("|", "/"))[:48]
             lines.append(
-                f"| `{f['severity']}` | `{f['days_left']}d` | `{f['file']}:{f['line']}` | `{f['model_id']}` | `{repl}` | {' · '.join(notes) or 'Verify'} |"
+                f"| `{f['severity']}` | `{f['days_left']}d` | `{safe_file}:{f['line']}` | `{safe_mid}` | `{repl}` | {' · '.join(notes) or 'Verify'} |"
             )
     else:
         lines.append("No deprecated models, dead endpoints, HTTP-400 parameter traps, or AWS Extended Support surcharges found.")
