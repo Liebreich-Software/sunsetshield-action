@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+venv/
+sunsetshield-report.json
+sunsetshield-report.html
+sunsetshield.sarif
+sunsetshield-migration.patch
+litellm_shield.yaml
+sunsetshield-out/
+.DS_Store

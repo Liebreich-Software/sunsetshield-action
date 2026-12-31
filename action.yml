@@ -1,0 +1,151 @@
+name: "SunsetShield — AI Sunset, HTTP-400 Param-Drift & AWS Tax Gate"
+description: "Zero-dependency CI gate catching retiring AI models (tts-1, gpt-4o, claude-opus-4-5), HTTP-400 param traps, n8n JSONs & AWS Cloud-Tax."
+author: "Liebreich Software"
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  path:
+    description: "File or directory to scan for retiring AI models, dead endpoints, n8n JSONs, and AWS Extended Support tax."
+    required: false
+    default: "."
+  include-docs:
+    description: "Include Markdown/text files and comments in the scan ('true' or 'false')."
+    required: false
+    default: "false"
+  aws-region:
+    description: "AWS region used to compute RDS PostgreSQL 14 Extended Support surcharges (e.g. eu-central-1, us-east-1)."
+    required: false
+    default: "eu-central-1"
+  fail-on-p0:
+    description: "Fail the workflow (exit 1) if any P0/EXPIRED_404 finding is detected ('true' or 'false')."
+    required: false
+    default: "true"
+  strict:
+    description: "Fail hard on malformed Python or JSON files ('true' or 'false')."
+    required: false
+    default: "false"
+  max-age-days:
+    description: "Maximum permitted registry snapshot age in days before failing stale."
+    required: false
+    default: "14"
+  today:
+    description: "Optional ISO date override (YYYY-MM-DD) for deterministic CI testing."
+    required: false
+    default: ""
+  output-dir:
+    description: "Directory where JSON, HTML, SARIF 2.1.0, migration patch, LiteLLM config, and Markdown summary are written."
+    required: false
+    default: "sunsetshield-out"
+  registry:
+    description: "Optional path to a custom SunsetShield registry_snapshot.json file."
+    required: false
+    default: ""
+
+outputs:
+  total-findings:
+    description: "Total number of findings detected."
+    value: ${{ steps.scan.outputs.total_findings }}
+  p0-count:
+    description: "Number of P0_CRITICAL, P0_ARCH_BREAK, or EXPIRED_404 findings (<=14 days)."
+    value: ${{ steps.scan.outputs.p0_count }}
+  param-traps:
+    description: "Number of HTTP-400 parameter-drift traps found on active call sites."
+    value: ${{ steps.scan.outputs.param_traps }}
+  annual-impact-usd:
+    description: "Estimated annual LLM savings + avoidable AWS Extended Support tax in USD."
+    value: ${{ steps.scan.outputs.annual_impact_usd }}
+  exit-code:
+    description: "Raw scanner exit code (0=clean, 1=P0 detected, 2=error)."
+    value: ${{ steps.scan.outputs.exit_code }}
+  report-json:
+    description: "Path to report.json."
+    value: ${{ steps.scan.outputs.report_json }}
+  report-html:
+    description: "Path to report.html."
+    value: ${{ steps.scan.outputs.report_html }}
+  sarif-file:
+    description: "Path to report.sarif (SARIF 2.1.0)."
+    value: ${{ steps.scan.outputs.sarif_file }}
+  patch-file:
+    description: "Path to migration.patch (unified diff)."
+    value: ${{ steps.scan.outputs.patch_file }}
+  litellm-file:
+    description: "Path to litellm_shield.yaml."
+    value: ${{ steps.scan.outputs.litellm_file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run SunsetShield scanner (zero dependencies)
+      id: scan
+      shell: bash
+      env:
+        SS_ACTION_PATH: ${{ github.action_path }}
+        SS_TARGET: ${{ inputs.path }}
+        SS_INCLUDE_DOCS: ${{ inputs.include-docs }}
+        SS_AWS_REGION: ${{ inputs.aws-region }}
+        SS_FAIL_ON_P0: ${{ inputs.fail-on-p0 }}
+        SS_STRICT: ${{ inputs.strict }}
+        SS_MAX_AGE_DAYS: ${{ inputs.max-age-days }}
+        SS_TODAY: ${{ inputs.today }}
+        SS_OUT_DIR: ${{ inputs.output-dir }}
+        SS_REGISTRY: ${{ inputs.registry }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$SS_OUT_DIR"
+        args=("scan" "$SS_TARGET" "--out-dir" "$SS_OUT_DIR" "--aws-region" "$SS_AWS_REGION" "--max-age-days" "$SS_MAX_AGE_DAYS" "--format" "json")
+        if [[ "$SS_INCLUDE_DOCS" == "true" ]]; then
+          args+=("--include-docs")
+        fi
+        if [[ "$SS_STRICT" == "true" ]]; then
+          args+=("--strict")
+        fi
+        if [[ -n "$SS_TODAY" ]]; then
+          args+=("--today" "$SS_TODAY")
+        fi
+        if [[ -n "$SS_REGISTRY" ]]; then
+          args+=("--registry" "$SS_REGISTRY")
+        fi
+
+        set +e
+        PYTHONPATH="$SS_ACTION_PATH" python3 -m sunsetshield "${args[@]}" > "$SS_OUT_DIR/summary.json"
+        rc=$?
+        set -e
+
+        cat "$SS_OUT_DIR/summary.json"
+        if [[ -f "$SS_OUT_DIR/summary.md" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          cat "$SS_OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [[ "$rc" -eq 2 ]]; then
+          echo "exit_code=2" >> "$GITHUB_OUTPUT"
+          echo "::error::SunsetShield failed due to invalid input, stale registry, or integrity error."
+          exit 2
+        fi
+
+        python3 - "$SS_OUT_DIR" "$rc" "$GITHUB_OUTPUT" <<'PY'
+        import json, pathlib, sys
+        out_dir, rc, gh_out = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
+        summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+        lines = [
+            f"total_findings={summary['total_findings']}",
+            f"p0_count={summary['p0_critical_count']}",
+            f"param_traps={summary['param_drift_400_traps']}",
+            f"annual_impact_usd={summary['total_annual_impact_usd']}",
+            f"exit_code={rc}",
+            f"report_json={out_dir / 'report.json'}",
+            f"report_html={out_dir / 'report.html'}",
+            f"sarif_file={out_dir / 'report.sarif'}",
+            f"patch_file={out_dir / 'migration.patch'}",
+            f"litellm_file={out_dir / 'litellm_shield.yaml'}",
+        ]
+        with gh_out.open("a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        PY
+
+        if [[ "$SS_FAIL_ON_P0" == "true" && "$rc" -ne 0 ]]; then
+          echo "::error::SunsetShield detected P0/Expired AI model sunsets or dead endpoints."
+          exit 1
+        fi

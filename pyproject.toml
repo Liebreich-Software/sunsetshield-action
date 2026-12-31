@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sunsetshield"
+version = "1.0.0"
+description = "Zero-dependency AST-aware AI model sunset, HTTP-400 parameter-drift, n8n workflow & AWS Extended-Support Cloud-Tax scanner + MCP server."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+  { name = "Liebreich Software" },
+]
+keywords = [
+  "openai",
+  "anthropic",
+  "llm",
+  "deprecation",
+  "sunset",
+  "gpt-4o",
+  "tts-1",
+  "mcp",
+  "model-context-protocol",
+  "github-action",
+  "ci-cd",
+  "aws-extended-support",
+  "rds-postgresql",
+  "elasticache",
+  "n8n",
+  "sarif",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://liebreichsoftware.com"
+Repository = "https://github.com/Liebreich-Software/sunsetshield-action"
+Issues = "https://github.com/Liebreich-Software/sunsetshield-action/issues"
+
+[project.scripts]
+sunsetshield = "sunsetshield.cli:main"
+sunsetshield-mcp = "sunsetshield.mcp_server:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["sunsetshield*"]
+
+[tool.setuptools.package-data]
+sunsetshield = ["registry_snapshot.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-W error"

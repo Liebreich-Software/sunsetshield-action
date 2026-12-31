@@ -1,0 +1,72 @@
+name: SunsetShield CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  unit-and-mcp-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python3 -m pip install --upgrade pytest build
+      - name: Run pytest (strict warnings + Red-Tests)
+        run: pytest -v -W error
+      - name: Verify MCP stdio server end-to-end
+        run: python3 tests/test_mcp_stdio.py
+      - name: Build sdist and wheel
+        run: python3 -m build
+
+  action-positive-clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan clean fixture (must PASS with 0 findings)
+        id: clean_scan
+        uses: ./
+        with:
+          path: fixtures/clean_app
+          today: "2026-12-31"
+          output-dir: out-clean
+          fail-on-p0: "true"
+      - name: Assert clean scan outputs
+        run: |
+          test "${{ steps.clean_scan.outputs.total-findings }}" -eq 0
+          test "${{ steps.clean_scan.outputs.p0-count }}" -eq 0
+          test "${{ steps.clean_scan.outputs.exit-code }}" -eq 0
+          test -s "${{ steps.clean_scan.outputs.sarif-file }}"
+
+  action-red-p0-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan P0 demo stack (must return exit code 1)
+        id: p0_scan
+        continue-on-error: true
+        uses: ./
+        with:
+          path: fixtures/demo_p0_stack
+          today: "2026-12-31"
+          output-dir: out-p0
+          fail-on-p0: "true"
+      - name: Assert RED gate actually failed on P0 hits
+        run: |
+          test "${{ steps.p0_scan.outcome }}" = "failure"
+          test "${{ steps.p0_scan.outputs.exit-code }}" -eq 1
+          test "${{ steps.p0_scan.outputs.p0-count }}" -eq 5
+          test "${{ steps.p0_scan.outputs.param-traps }}" -eq 3
+          test -s "${{ steps.p0_scan.outputs.patch-file }}"
+          test -s "${{ steps.p0_scan.outputs.litellm-file }}"
+          grep -q "gpt-6-luna" "${{ steps.p0_scan.outputs.patch-file }}"
