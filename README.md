@@ -1,5 +1,7 @@
 # SunsetShield
 
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-Install%20Action-238636.svg)](https://github.com/marketplace/actions/sunsetshield-ai-sunset-http-400-param-drift-aws-tax-gate)
+
 **Zero-dependency CI gate, CLI, npm runner & MCP server for AI model sunsets, HTTP-400 parameter-drift traps, `n8n` workflows & AWS Extended Support Cloud-Tax.**
 
 No `pip install` needed in GitHub Actions. Pure Python 3.10+ standard library. Verified live against primary provider deprecation pages and OpenRouter's live model catalog (`registry_snapshot.json`, SHA-256 `3eb142fe993fac2e`, captured `2026-12-31T16:20:28Z`: **82** deprecations across OpenAI, Anthropic & OpenRouter + **489** active models with live pricing and `supported_parameters`).
