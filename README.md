@@ -116,11 +116,10 @@ Zero-dependency JSON-RPC 2.0 stdio server exposing:
 The CLI, GitHub Action, SARIF output, and MCP server are **MIT licensed and free**.
 
 Need turnkey multi-repo PR remediation, `n8n`/Make batch patching, white-label agency reports, or continuous monitoring?
-- **Single-Team Fix Pack:** `€149` one-time (`§ 19 UStG`, no VAT charged)
-- **Agency 25-Repo Rescue Kit:** `€490` one-time (`§ 19 UStG`)
-- **Continuous Sunset Shield:** `€79/mo` (`§ 19 UStG`, cancel anytime)
+- **Pro (1 Repo · 1 Year · Offline Ed25519 JWT):** `€49` one-time (`§ 19 UStG`, no VAT charged, no auto-renewal) — [Buy Pro](https://liebreichsoftware.com/pricing/?plan=sunsetshield-pro-49#instant-checkout) · [Quote PDF](https://liebreichsoftware.com/api/v1/checkout/quote-pdf?product_id=sunsetshield-pro-49&lang=en)
+- **Team Multi-Repo (Unlimited Repos · 1 Year · Offline Ed25519 JWT):** `€199` one-time (`§ 19 UStG`, no auto-renewal) — [Buy Team](https://liebreichsoftware.com/pricing/?plan=sunsetshield-team-199#instant-checkout) · [Quote PDF](https://liebreichsoftware.com/api/v1/checkout/quote-pdf?product_id=sunsetshield-team-199&lang=en)
 
-More details: [liebreichsoftware.com](https://liebreichsoftware.com)
+Overview & live demos: [liebreichsoftware.com/sunsetshield/](https://liebreichsoftware.com/sunsetshield/)
 
 ---
 
